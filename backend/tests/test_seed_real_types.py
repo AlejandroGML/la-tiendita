@@ -7,7 +7,7 @@ the fix so a re-seed cannot bring them back.
 
 import pytest
 
-from scripts.seed_real import CAT_ES, CAT_SV, normalize_type
+from scripts.seed_real import CAT_ES, CAT_SV, clean_value, normalize_type
 
 
 @pytest.mark.parametrize(
@@ -43,3 +43,26 @@ def test_live_typos_no_longer_reach_the_catalog():
     assert normalize_type("Jacker") == "Jacket"
     assert normalize_type("Nightgown") == "Nightgown"
     assert "Jacker" not in CAT_ES
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Westerlind", "Westerlind"),
+        ("  Kappahl  ", "Kappahl"),
+        ("Not Applicable", None),
+        ("not applicable", None),
+        ("Unknown", None),
+        ("None", None),
+        ("N/A", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_clean_value_drops_the_dataset_placeholders(raw, expected):
+    """The dataset answers 'Not Applicable' for missing brands and colors.
+
+    The first seed displayed those verbatim: 'Not Applicable Vestido' with
+    brand 'Not Applicable'. Placeholders must read as absent instead.
+    """
+    assert clean_value(raw) == expected
