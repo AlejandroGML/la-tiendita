@@ -18,6 +18,7 @@ from litestar.exceptions import (
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.config import settings
 from app.core.cache import cache_service
@@ -173,7 +174,7 @@ class AdminCategoryController(Controller):
 
         # Reload with translations
         result = await repo.get_by_id(
-            session, category.id, options=[Category.translations]
+            session, category.id, options=[selectinload(Category.translations)]
         )
         if result is None:
             raise HTTPException(status_code=500, detail="category not found after creation")
@@ -203,7 +204,7 @@ class AdminCategoryController(Controller):
     ) -> dict:
         """Update a category and its translations (upsert)."""
         category = await repo.get_by_id(
-            session, category_id, options=[Category.translations]
+            session, category_id, options=[selectinload(Category.translations)]
         )
         if category is None:
             raise NotFoundException(detail="category not found")
