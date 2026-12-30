@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { login, clearTokens } from '../fixtures/auth';
 import {
-  createCategory,
+  confirmSwishPayment,
   createOrder,
   createProduct,
   getAdminOrderStatus,
+  getFirstCategoryId,
 } from '../fixtures/seed';
 import * as S from '../fixtures/selectors';
 
@@ -109,7 +110,9 @@ test.describe('Admin Journey — Product + Order Lifecycle', () => {
   test('update order status and verify change', async ({ page, request }) => {
     // A fresh database has no orders: seed one through the public API, owned
     // by the admin user already authenticated in localStorage by beforeEach.
-    const adminToken = await page.evaluate(() => localStorage.getItem('access_token'));
+    const adminToken = await page.evaluate(
+      () => localStorage.getItem('auth.access_token') ?? localStorage.getItem('access_token'),
+    );
     if (!adminToken) {
       test.skip(true, 'No admin access token in localStorage');
       return;
@@ -118,13 +121,7 @@ test.describe('Admin Journey — Product + Order Lifecycle', () => {
     const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     let orderId: string;
     try {
-      const categoryId = await createCategory(
-        request,
-        adminToken,
-        `e2e-orders-${stamp}`,
-        'Pedidos E2E',
-        'E2E Orders',
-      );
+      const categoryId = await getFirstCategoryId(request);
       const product = await createProduct(
         request,
         adminToken,
@@ -133,6 +130,7 @@ test.describe('Admin Journey — Product + Order Lifecycle', () => {
         `E2E Order Product ${stamp}`,
       );
       orderId = await createOrder(request, adminToken, product.id, 1);
+      await confirmSwishPayment(request, adminToken, orderId);
     } catch (err) {
       test.skip(true, `Could not seed an order via the API: ${(err as Error).message}`);
       return;
@@ -156,7 +154,7 @@ test.describe('Admin Journey — Product + Order Lifecycle', () => {
       return;
     }
 
-    // Open dropdown and pick the first transition (pending → confirmed)
+    // The seeded order is paid and confirmed; pick the first transition (→ shipped)
     await statusSelect.click();
     await page.waitForTimeout(500);
 
@@ -178,7 +176,7 @@ test.describe('Admin Journey — Product + Order Lifecycle', () => {
     expect(response.ok()).toBe(true);
     await expect
       .poll(() => getAdminOrderStatus(request, adminToken, orderId))
-      .toBe('confirmed');
+      .toBe('shipped');
   });
 });
 

@@ -14,22 +14,23 @@ export const headerBrand = 'app-header a[href="/"]';
 export const navProducts = 'app-header a[href="/productos"]';
 export const navCart = 'app-header a[href="/carrito"]';
 export const navAdmin = 'a[href="/admin"]';
+export const cartBadge = 'app-cart-badge .count';
 export const menuButton = 'app-header button:has([class*="menu"])';
 export const hamburgerButton = 'app-header button.td-hamburger';
 export const mobileMenuSearch = '[data-mobile-menu] input';
 
 // ---- Product Cards (catalog + homepage) ----
-export const productCard = 'a.block[href*="/productos/"]';
-export const productCardName = 'a.block[href*="/productos/"] h3';
-export const productCardPrice = 'a.block[href*="/productos/"] p:first-of-type';
-export const productCardImage = 'a.block[href*="/productos/"] img';
+export const productCard = 'article.td-card';
+export const productCardName = 'article.td-card h3';
+export const productCardPrice = 'article.td-card .td-price';
+export const productCardImage = 'article.td-card img';
 
 // ---- Product List (Catalog) ----
 export const catalogTitle = 'h1';
 export const filtersSidebar = 'aside.filters-sidebar';
 export const categoryFilter = 'aside.filters-sidebar [role="combobox"]';
 export const searchInput = 'app-search-bar input';
-export const paginationContainer = '[role="navigation"] button';
+export const paginationContainer = 'p-paginator';
 
 // ---- Product Detail ----
 export const productTitle = 'h1.display, h1[data-testid="product-title"]';
@@ -42,12 +43,14 @@ export const cartPage = '[data-testid="cart-page"]';
 export const cartEmpty = '[data-testid="cart-empty"]';
 export const cartTable = '[data-testid="cart-table"]';
 export const cartCheckoutButton = '[data-testid="checkout-button"]';
-export const cartItemRows = '[data-testid="cart-table"] tr';
+export const cartItemRows = '[data-testid="cart-table"] .td-cart-line';
+export const cartQty = '[data-testid="cart-table"] .td-cart-line .td-qty';
+export const cartIncreaseButton = '[data-testid="cart-table"] .td-cart-line .td-qty button:last-child';
 
 // ---- Checkout ----
 export const checkoutPage = '[data-testid="checkout-page"]';
 export const checkoutForm = '[data-testid="shipping-form"]';
-export const confirmOrderButton = '[data-testid="confirm-button"]';
+export const confirmOrderButton = '[data-testid="confirm-button"] button';
 export const inputName = '[data-testid="input-name"]';
 export const inputAddress = '[data-testid="input-address"]';
 export const inputCity = '[data-testid="input-city"]';
@@ -91,24 +94,18 @@ export const progressBar = 'p-progressbar';
 
 // ---- Homepage ----
 export const heroBanner = 'section.td-hero';
-export const categoriesSection = '[class*="categories"]';
-export const featuredSection = '[class*="featured"]';
+export const categoriesSection = 'section:has(.td-cats)';
+export const featuredSection = 'section:has(.td-grid)';
 
 // ---- Catalog ----
-export const sortDropdown = '[role="combobox"][aria-label*="sort" i], [role="combobox"][aria-label*="order" i]';
-export const searchBar = '[role="combobox"][aria-label*="search" i], [role="combobox"][aria-label*="buscar" i]';
+export const sortDropdown = 'select.td-select';
+export const searchBar = 'app-search-bar input';
 
 // ---- Product Detail ----
 export const reviewSection = '#reviews, [data-testid="reviews-section"]';
-export const relatedProducts = '[data-testid="related-products"]';
-
-// ---- Auth ----
-export const forgotPasswordLink = 'a[href*="recuperar"], a[href*="forgot"], a:has-text("Olvidé"), a:has-text("Forgot")';
-export const forgotPasswordForm = '[data-testid="forgot-password-form"], form:has(input[formControlName="email"]):has(button:has-text("Recuperar"))';
 
 // ---- Cart ----
-export const qtyInput = 'input[type="number"], [data-testid="qty-input"]';
-export const removeItemButton = 'button:has-text("Quitar"), button:has-text("Remove"), [data-testid="btn-remove"]';
+export const removeItemButton = 'button.td-link-remove, button:has-text("Quitar"), button:has-text("Eliminar"), button:has-text("Remove"), [data-testid="btn-remove"]';
 
 // ---- Checkout ----
 export const orderConfirmation = '[data-testid="checkout-success-guest"]';

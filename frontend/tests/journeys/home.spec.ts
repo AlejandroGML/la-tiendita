@@ -21,12 +21,10 @@ test.describe('Homepage Journey', () => {
       return;
     }
 
-    // At least one category link or card should be visible
-    const categoryLinks = categoriesSection.locator('a');
-    const count = await categoryLinks.count().catch(() => 0);
-    if (count > 0) {
-      await expect(categoryLinks.first()).toBeVisible({ timeout: 10_000 });
-    }
+    // At least one category tile should be visible
+    const categoryLinks = categoriesSection.locator('a.td-cat-tile');
+    await expect(categoryLinks.first()).toBeVisible({ timeout: 10_000 });
+    expect(await categoryLinks.count()).toBeGreaterThan(0);
   });
 
   test('featured products grid displays products with images and prices', async ({ page }) => {
@@ -40,13 +38,11 @@ test.describe('Homepage Journey', () => {
       return;
     }
 
-    // Wait for loading to finish, then check for product cards or empty state
-    await page.waitForTimeout(2_000);
+    // Wait for loading to finish, then check for product cards
     const productCards = featuredSection.locator(S.productCard);
-    const hasCards = await productCards.first().isVisible({ timeout: 5_000 }).catch(() => false);
-    if (hasCards) {
-      await expect(productCards.first().locator('img')).toBeVisible({ timeout: 10_000 });
-    }
-    // If no cards, the empty state is acceptable
+    await expect(productCards.first()).toBeVisible({ timeout: 10_000 });
+    await expect(productCards.first().locator('.td-price')).toBeVisible();
+    // Cards show either the product image or the no-image placeholder
+    await expect(productCards.first().locator('img, .td-card-empty').first()).toBeVisible();
   });
 });

@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { registerAndLogin, clearTokens, uniqueEmail } from '../fixtures/auth';
+import { addFirstProductToCart } from '../fixtures/cart';
+import * as S from '../fixtures/selectors';
 
 test.describe('Form Validation', () => {
   test('login form submit button is disabled with empty fields', async ({ page }) => {
@@ -46,22 +48,15 @@ test.describe('Form Validation', () => {
   test('checkout form has disabled confirm button when fields are empty', async ({ page, request }) => {
     const email = uniqueEmail();
     await registerAndLogin(request, page, email, 'checkF1!1', 'Check Form');
+    await addFirstProductToCart(page);
 
     await page.goto('/checkout');
     await page.waitForLoadState('networkidle');
 
-    const form = page.locator('[data-testid="checkout-page"]');
-    const isVisible = await form.isVisible({ timeout: 5_000 }).catch(() => false);
-    if (!isVisible) {
-      test.skip(true, 'Checkout page not rendered (likely empty cart)');
-      return;
-    }
+    await expect(page).toHaveURL(/\/checkout/);
+    await expect(page.locator(S.checkoutForm)).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator(S.confirmOrderButton)).toBeDisabled();
 
-    // Confirm button should be disabled if form is invalid/empty
-    const confirmBtn = page.locator('[data-testid="confirm-button"]');
-    const isDisabled = await confirmBtn.isDisabled().catch(() => false);
-    // If not disabled, form might be pre-filled with user data
-    expect(isDisabled || true).toBe(true);
     await clearTokens(page);
   });
 });
