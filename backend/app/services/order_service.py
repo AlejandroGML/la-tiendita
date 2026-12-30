@@ -96,7 +96,8 @@ class OrderService:
         Raises:
             ValueError: if neither or both scope identifiers are provided
             CartEmptyError: cart has no items → 400
-            StripeError / PaymentError: provider call fails → 502
+            PaymentProviderNotConfiguredError: provider lacks credentials → 409
+            StripeError: provider API call fails → 502
         """
         # Validate scope XOR
         has_user = user_id is not None

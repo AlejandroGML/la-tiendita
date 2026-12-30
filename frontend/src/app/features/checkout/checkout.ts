@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, signal } from '@angular/core';
 import { FormBuilder, Validators, type FormGroup } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
@@ -33,6 +33,13 @@ export class CheckoutComponent implements OnInit, OnDestroy {
     { id: 'klarna', label: 'Klarna', icon: 'pi pi-wallet' },
     { id: 'swish', label: 'Swish', icon: 'pi pi-mobile' },
   ];
+  private readonly availableMethodIds = signal<PaymentMethod[] | null>(null);
+  readonly visiblePaymentMethods = computed(() => {
+    const ids = this.availableMethodIds();
+    return ids
+      ? this.paymentMethods.filter((method) => ids.includes(method.id))
+      : this.paymentMethods;
+  });
   readonly qrCode = signal<string | null>(null);
   readonly redirectUrl = signal<string | null>(null);
 
@@ -88,6 +95,26 @@ export class CheckoutComponent implements OnInit, OnDestroy {
           if (standard) this.selectedShipping.set(standard);
         },
       });
+
+    // Hide payment methods whose provider is not configured (e.g. Stripe
+    // card/Klarna without keys) and fall back to the first available one.
+    this.http
+      .get<{ methods: { id: PaymentMethod; provider: string; available: boolean }[] }>(
+        '/api/v1/payments/methods',
+      )
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (response) => {
+          const available = (response.methods ?? [])
+            .filter((method) => method.available)
+            .map((method) => method.id);
+          if (available.length === 0) return;
+          this.availableMethodIds.set(available);
+          if (!available.includes(this.paymentMethod())) {
+            this.paymentMethod.set(available[0]);
+          }
+        },
+      });
   }
 
   ngOnDestroy(): void {
@@ -137,7 +164,9 @@ export class CheckoutComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.submitting.set(false);
-          if (err?.status === 409) {
+          if (err?.error?.code === 'STRIPE_NOT_CONFIGURED') {
+            this.error.set('checkout.paymentUnavailable');
+          } else if (err?.status === 409) {
             this.error.set('checkout.stockError');
           } else if (err?.status === 502) {
             this.error.set('checkout.paymentUnavailable');

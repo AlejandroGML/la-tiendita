@@ -21,7 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.config import settings
-from app.exceptions import StripeError, StockInsufficientError
+from app.exceptions import (
+    PaymentProviderNotConfiguredError,
+    StripeError,
+    StockInsufficientError,
+)
 from app.models.cart import CartItem
 from app.models.order import Order, OrderStatus, PaymentStatus
 from app.payments.base import PaymentInitiation, PaymentProvider, PaymentResult
@@ -46,8 +50,36 @@ class StripeProvider(PaymentProvider):
     }
 
     def __init__(self, order_repo: OrderRepository | None = None) -> None:
-        stripe.api_key = settings.STRIPE_SECRET_KEY
+        if settings.STRIPE_SECRET_KEY:
+            stripe.api_key = settings.STRIPE_SECRET_KEY
         self._order_repo = order_repo or OrderRepository()
+
+    @classmethod
+    def is_configured(cls) -> bool:
+        """Stripe is usable only when a non-empty secret key is configured."""
+        return bool((settings.STRIPE_SECRET_KEY or "").strip())
+
+    @classmethod
+    def webhook_secret_configured(cls) -> bool:
+        """Webhook signature verification needs a non-empty webhook secret."""
+        return bool((settings.STRIPE_WEBHOOK_SECRET or "").strip())
+
+    @classmethod
+    def ensure_configured(cls) -> None:
+        if not cls.is_configured():
+            raise PaymentProviderNotConfiguredError(
+                "Stripe is not configured: STRIPE_SECRET_KEY is empty",
+                code="STRIPE_NOT_CONFIGURED",
+            )
+
+    @classmethod
+    def ensure_webhook_configured(cls) -> None:
+        if not cls.webhook_secret_configured():
+            raise PaymentProviderNotConfiguredError(
+                "Stripe webhook is not configured: "
+                "STRIPE_WEBHOOK_SECRET is empty",
+                code="STRIPE_NOT_CONFIGURED",
+            )
 
     # ------------------------------------------------------------------
     # PaymentProvider interface
@@ -67,7 +99,11 @@ class StripeProvider(PaymentProvider):
         Builds line items from the cart in SEK (öre = unit_price × 100),
         saves ``stripe_session_id`` on the order, and returns the URL the
         frontend must redirect the user to.
+
+        Raises:
+            PaymentProviderNotConfiguredError: if Stripe credentials are missing.
         """
+        self.ensure_configured()
         # The checkout choice is stored as the order's payment_provider
         # ("card"/"klarna"); _payment_method remains an explicit override.
         # Reading only _payment_method always fell back to "card", so a
@@ -152,6 +188,15 @@ class StripeProvider(PaymentProvider):
                 f"Webhook signature verification failed: {exc}"
             ) from exc
         except Exception as exc:
+            # Missing webhook secret surfaces as SignatureVerificationError
+            # with a message that does not mention "signature" — map it to a
+            # typed configuration error instead of letting it bubble as 502.
+            if not self.webhook_secret_configured():
+                raise PaymentProviderNotConfiguredError(
+                    "Stripe webhook is not configured: "
+                    "STRIPE_WEBHOOK_SECRET is empty",
+                    code="STRIPE_NOT_CONFIGURED",
+                ) from exc
             # SignatureVerificationError (subclase de StripeError) en SDK real;
             # captura genérica para no romper si stripe.error no está disponible.
             if "signature" in str(exc).lower():
@@ -192,6 +237,7 @@ class StripeProvider(PaymentProvider):
         amount: Decimal | None = None,
     ) -> None:
         """Refund the payment via Stripe."""
+        self.ensure_configured()
         payment_intent = await self._get_payment_intent(order)
         if payment_intent is None:
             logger.warning(
@@ -218,8 +264,12 @@ class StripeProvider(PaymentProvider):
         session: AsyncSession,
         order: Order,
     ) -> PaymentStatus:
-        """Query Stripe for the current checkout session status."""
-        if not order.payment_reference:
+        """Query Stripe for the current checkout session status.
+
+        Returns the stored status without calling Stripe when no API key is
+        configured.
+        """
+        if not self.is_configured() or not order.payment_reference:
             return order.payment_status
         try:
             stripe_session = stripe.checkout.Session.retrieve(
@@ -274,7 +324,7 @@ class StripeProvider(PaymentProvider):
                 "Stock insufficient for order %s — issuing refund",
                 order.id,
             )
-            if payment_intent:
+            if payment_intent and self.is_configured():
                 try:
                     stripe.Refund.create(payment_intent=payment_intent)
                     logger.info(
@@ -289,6 +339,13 @@ class StripeProvider(PaymentProvider):
                         payment_intent,
                         refund_exc,
                     )
+            elif payment_intent:
+                logger.warning(
+                    "Stripe not configured — cannot auto-refund order %s "
+                    "(payment_intent=%s); admin must refund manually",
+                    order.id,
+                    payment_intent,
+                )
             else:
                 logger.warning(
                     "No payment_intent available — cannot auto-refund "
@@ -348,6 +405,14 @@ class StripeProvider(PaymentProvider):
         if payment_intent is None:
             logger.warning(
                 "charge.refunded event missing payment_intent — skipping"
+            )
+            return
+
+        if not self.is_configured():
+            logger.warning(
+                "Stripe not configured — cannot resolve session for "
+                "payment_intent %s",
+                payment_intent,
             )
             return
 
@@ -418,7 +483,7 @@ class StripeProvider(PaymentProvider):
 
     async def _get_payment_intent(self, order: Order) -> str | None:
         """Resolve the Stripe payment_intent for an order's session."""
-        if not order.payment_reference:
+        if not self.is_configured() or not order.payment_reference:
             return None
         try:
             stripe_session = stripe.checkout.Session.retrieve(
