@@ -11,7 +11,7 @@ guest mode via ``request.user is None``.
 """
 
 from litestar.types import ASGIApp, Receive, Scope, Send
-from jose import jwt
+import jwt
 from sqlalchemy import select
 
 from app.config import settings
@@ -66,7 +66,7 @@ class OptionalUserMiddleware:
                         scope["user"] = user
                         await self.app(scope, receive, send)
                         return
-            except (jwt.JWTError, ValueError):
+            except (jwt.PyJWTError, ValueError):
                 pass  # invalid token → guest
 
         scope["user"] = None

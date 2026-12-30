@@ -9,7 +9,7 @@ import uuid
 import pytest
 from datetime import datetime, timedelta, timezone
 
-from jose import jwt as jose_jwt
+import jwt as pyjwt
 from litestar import Litestar, get, Request
 from litestar.contrib.jwt import JWTAuth
 from litestar.testing import TestClient
@@ -38,7 +38,7 @@ def _make_jwt_token(
         "iat": now,
         "exp": now + timedelta(minutes=5),
     }
-    return jose_jwt.encode(payload, secret, algorithm=algorithm)
+    return pyjwt.encode(payload, secret, algorithm=algorithm)
 
 
 def _make_token_response():

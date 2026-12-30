@@ -19,7 +19,6 @@ dependencies = [
     "alembic>=1.13",
     "pydantic-settings>=2.14.2",
     "uvicorn[standard]>=0.34",
-    "python-jose[cryptography]>=3.3",
     "PyJWT>=2.15.0",
     "httpx-oauth>=0.16",
     "Pillow>=13.0.0",

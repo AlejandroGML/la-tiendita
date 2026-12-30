@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 import bcrypt
-from jose import jwt
+import jwt
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -85,7 +85,7 @@ class TokenService:
                 algorithms=[self._settings.JWT_ALGORITHM],
             )
             return payload
-        except jwt.JWTError:
+        except jwt.PyJWTError:
             return None
 
     def create_login_token(self, user_id: str) -> str:
