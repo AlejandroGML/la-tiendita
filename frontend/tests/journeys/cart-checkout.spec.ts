@@ -59,8 +59,8 @@ test.describe('Cart + Checkout Journey', () => {
 
     const isCartPage = page.url().includes('/carrito');
     if (isCartPage) {
-      const shopLink = page.locator('a[routerLink="/productos"], button[routerLink="/productos"]');
-      await expect(shopLink.first()).toBeVisible({ timeout: 5_000 });
+      const shopLink = page.locator('[data-testid="cart-empty"] a[href="/productos"]');
+      await expect(shopLink).toBeVisible({ timeout: 5_000 });
     }
     await clearTokens(page);
   });

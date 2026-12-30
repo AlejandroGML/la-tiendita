@@ -97,11 +97,14 @@ export class ProductList implements OnInit, OnDestroy {
       .subscribe((params) => {
       const categoryId = params.get('category_id');
       const gender = params.get('gender');
+      const query = params.get('q');
       this.filters.update(f => ({
         ...f,
         category_id: categoryId ? Number(categoryId) : null,
         target_gender: gender ?? null,
       }));
+      this.searchTerm.set(query ?? '');
+      this.page.set(1);
       this.loadProducts();
     });
   }
@@ -185,6 +188,7 @@ export class ProductList implements OnInit, OnDestroy {
       params.set('gender', f.target_gender);
     }
     if (f.sort) params.set('sort', f.sort);
+    if (this.searchTerm()) params.set('q', this.searchTerm());
     const qs = params.toString();
     const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     this.location.replaceState(url);

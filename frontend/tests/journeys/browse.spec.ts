@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import * as S from '../fixtures/selectors';
 
 test.describe('Browse Journey — Catalog + Product Detail', () => {
   test('homepage renders header and basic content', async ({ page }) => {
@@ -60,8 +61,15 @@ test.describe('Browse Journey — Catalog + Product Detail', () => {
     await page.goto('/productos');
     await page.waitForLoadState('networkidle');
 
-    const searchInput = page.locator('app-search-bar input').first();
-    await expect(searchInput).toBeVisible({ timeout: 10_000 });
+    const headerSearch = page.locator(S.searchInput).first();
+    if (await headerSearch.isVisible().catch(() => false)) {
+      await expect(headerSearch).toBeVisible();
+      return;
+    }
+
+    // Mobile hides the header search; it lives inside the hamburger menu.
+    await page.locator(S.hamburgerButton).click();
+    await expect(page.locator(S.mobileMenuSearch).first()).toBeVisible({ timeout: 10_000 });
   });
 
   test('filter sidebar is present on catalog page', async ({ page }) => {
