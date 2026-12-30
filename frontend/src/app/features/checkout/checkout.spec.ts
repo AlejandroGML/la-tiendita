@@ -315,6 +315,8 @@ describe('CheckoutComponent', () => {
         TranslateModule.forRoot(),
       ],
       providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
         MessageService,
         { provide: CartService, useValue: cartService },
         { provide: OrderService, useValue: orderService },
