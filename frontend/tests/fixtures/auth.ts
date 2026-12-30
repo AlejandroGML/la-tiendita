@@ -1,6 +1,9 @@
 import type { Page } from '@playwright/test';
 
-const API_URL = 'http://localhost:8000/api/v1';
+// Local dev: API on :8000 next to the dev server. Deployed runs:
+// set PLAYWRIGHT_BASE_URL (the site proxies /api) or API_URL (full base).
+const API_URL = process.env.API_URL
+  ?? `${process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:8000'}/api/v1`;
 
 const LS_KEYS = {
   accessToken: 'access_token',
