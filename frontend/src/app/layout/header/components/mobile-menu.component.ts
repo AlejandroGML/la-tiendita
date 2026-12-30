@@ -109,8 +109,9 @@ export class MobileMenuComponent implements OnDestroy {
   }
 
   protected onSearch(term: string): void {
-    if (term.trim()) {
-      this.router.navigate(['/productos'], { queryParams: { q: term } });
+    const query = term.trim();
+    if (query) {
+      this.router.navigate(['/productos'], { queryParams: { q: query } });
       this.closed.emit();
     }
   }

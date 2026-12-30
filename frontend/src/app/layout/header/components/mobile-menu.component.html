@@ -10,7 +10,8 @@
       type="text"
       [placeholder]="'header.search' | translate"
       [ngModel]="searchTerm"
-      (ngModelChange)="onSearch($event)"
+      (ngModelChange)="searchTerm = $event"
+      (keyup.enter)="onSearch(searchTerm)"
     />
   </div>
 
