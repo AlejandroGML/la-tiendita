@@ -30,8 +30,8 @@ export const searchInput = 'app-search-bar input';
 export const paginationContainer = '[role="navigation"] button';
 
 // ---- Product Detail ----
-export const productTitle = 'h1[data-testid="product-title"], .product-info h1';
-export const productPrice = '.text-2xl.font-bold';
+export const productTitle = 'h1.display, h1[data-testid="product-title"]';
+export const productPrice = '.td-detail-price .td-price';
 export const addToCartButton = 'button:has-text("Agregar"), button:has-text("Add to"), button[aria-label*="cart" i]';
 export const productImage = 'img[alt]:not([alt=""]), .main-image img';
 
@@ -88,7 +88,7 @@ export const spinner = 'p-progressspinner, p-progressbar, [role="progressbar"]';
 export const progressBar = 'p-progressbar';
 
 // ---- Homepage ----
-export const heroBanner = '[class*="hero"]';
+export const heroBanner = 'section.td-hero';
 export const categoriesSection = '[class*="categories"]';
 export const featuredSection = '[class*="featured"]';
 
