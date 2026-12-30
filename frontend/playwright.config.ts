@@ -10,7 +10,8 @@ export default defineConfig({
   workers: process.env.CI ? 1 : 3,
   reporter: [['html', { outputFolder: 'playwright-report' }], ['list']],
   use: {
-    baseURL: 'http://localhost:4200',
+    // PLAYWRIGHT_BASE_URL points the suite at a deployed instance.
+    baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:4200',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
