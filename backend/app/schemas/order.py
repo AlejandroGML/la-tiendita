@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,7 +19,7 @@ class CheckoutRequest(BaseModel):
     shipping_address: dict
     shipping_method: str | None = None
     guest_email: str | None = None
-    payment_method: str = Field(
+    payment_method: Literal["card", "klarna", "swish"] = Field(
         default="card",
         description='Método de pago: "card", "klarna" o "swish"',
     )

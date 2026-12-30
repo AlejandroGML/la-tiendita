@@ -204,3 +204,72 @@ class TestOrderNotFound:
             )
 
         assert "not found" in str(exc_info.value)
+
+
+# ---------------------------------------------------------------------------
+# Guest orders (user_id NULL) — there is no user row to read a name from
+# ---------------------------------------------------------------------------
+
+
+class TestGuestOrders:
+    """Admin order rows must not raise when ``order.user`` is None."""
+
+    @pytest.fixture
+    def svc(self):
+        return AdminOrderService()
+
+    @pytest.fixture
+    def session(self):
+        return AsyncMock()
+
+    def _guest(self, guest_email=None):
+        order = _make_order(status=OrderStatus.PENDING)
+        order.user = None
+        order.guest_email = guest_email
+        order.payment_provider = "swish"
+        return order
+
+    @pytest.mark.asyncio
+    async def test_list_all_orders_uses_guest_email_when_no_user(self, svc, session):
+        order = self._guest("guest@example.com")
+        svc._order_repo = MagicMock()
+        svc._order_repo.get_all_with_user = AsyncMock(return_value=([order], 1))
+
+        items, total = await svc.list_all_orders(session)
+
+        assert total == 1
+        assert items[0].user_name == "guest@example.com"
+
+    @pytest.mark.asyncio
+    async def test_list_all_orders_falls_back_to_neutral_label(self, svc, session):
+        order = self._guest(None)
+        svc._order_repo = MagicMock()
+        svc._order_repo.get_all_with_user = AsyncMock(return_value=([order], 1))
+
+        items, _ = await svc.list_all_orders(session)
+
+        assert items[0].user_name == "Invitado"
+
+    @pytest.mark.asyncio
+    async def test_list_all_orders_uses_user_name_when_present(self, svc, session):
+        order = _make_order(status=OrderStatus.PENDING, user_name="Ana Torres")
+        order.payment_provider = "swish"
+        svc._order_repo = MagicMock()
+        svc._order_repo.get_all_with_user = AsyncMock(return_value=([order], 1))
+
+        items, _ = await svc.list_all_orders(session)
+
+        assert items[0].user_name == "Ana Torres"
+
+    @pytest.mark.asyncio
+    async def test_update_order_status_returns_guest_email_instead_of_raising(self, svc, session):
+        order = self._guest("guest@example.com")
+        session.scalar = AsyncMock(return_value=order)
+        result = MagicMock()
+        result.rowcount = 1
+        session.execute = AsyncMock(return_value=result)
+        session.flush = AsyncMock()
+
+        item = await svc.update_order_status(session, order.id, OrderStatus.CONFIRMED.value)
+
+        assert item.user_name == "guest@example.com"

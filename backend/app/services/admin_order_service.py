@@ -29,6 +29,19 @@ ALLOWED_TRANSITIONS: dict[OrderStatus, set[OrderStatus]] = {
 }
 
 
+def _customer_name(order: Order) -> str:
+    """Display name for admin order rows.
+
+    Guest orders have ``user_id = NULL`` and no related user row, so
+    ``order.user`` is None: reading ``order.user.name`` raised
+    AttributeError and turned the admin order list (and status update)
+    into a 500. Fall back to the guest email, then to a neutral label.
+    """
+    if order.user is not None:
+        return order.user.name
+    return order.guest_email or "Invitado"
+
+
 class InvalidTransitionError(ValueError):
     """Raised when an order status transition is not allowed by the state machine."""
 
@@ -79,7 +92,7 @@ class AdminOrderService:
                 payment_provider=o.payment_provider,
                 payment_reference=o.payment_reference,
                 total=o.total,
-                user_name=o.user.name,
+                user_name=_customer_name(o),
                 created_at=o.created_at,
             )
             for o in orders
@@ -189,6 +202,6 @@ class AdminOrderService:
             payment_provider=order.payment_provider,
             payment_reference=order.payment_reference,
             total=order.total,
-            user_name=order.user.name,
+            user_name=_customer_name(order),
             created_at=order.created_at,
         )

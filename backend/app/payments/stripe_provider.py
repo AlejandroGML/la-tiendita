@@ -68,7 +68,11 @@ class StripeProvider(PaymentProvider):
         saves ``stripe_session_id`` on the order, and returns the URL the
         frontend must redirect the user to.
         """
-        method = getattr(order, "_payment_method", "card")
+        # The checkout choice is stored as the order's payment_provider
+        # ("card"/"klarna"); _payment_method remains an explicit override.
+        # Reading only _payment_method always fell back to "card", so a
+        # Klarna checkout never sent payment_method_types.
+        method = getattr(order, "_payment_method", None) or order.payment_provider or "card"
         pm_types = self.PAYMENT_METHOD_TYPES.get(method, ["card"])
 
         try:

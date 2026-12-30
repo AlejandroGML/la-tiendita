@@ -281,3 +281,45 @@ class TestSwishProvider:
         provider = SwishProvider()
         status = await provider.get_status(AsyncMock(), order)
         assert status == PaymentStatus.PAID
+
+
+# ---------------------------------------------------------------------------
+# Checkout method: order.payment_provider drives Klarna + schema validation
+# ---------------------------------------------------------------------------
+
+
+class TestCheckoutMethodWiring:
+    @patch("app.payments.stripe_provider.stripe")
+    @pytest.mark.asyncio
+    async def test_create_payment_klarna_from_order_payment_provider(
+        self, mock_stripe, order, cart_items
+    ):
+        """A Klarna checkout stored on order.payment_provider must send the types.
+
+        OrderService writes the chosen method to payment_provider and never
+        sets _payment_method; reading only the latter meant every Klarna
+        checkout sent plain card session kwargs.
+        """
+        order.payment_provider = "klarna"
+        mock_session = MagicMock()
+        mock_session.id = "cs_test_klarna2"
+        mock_session.url = "https://checkout.stripe.com/c/pay/cs_test_klarna2"
+        mock_stripe.checkout.Session.create.return_value = mock_session
+
+        await StripeProvider().create_payment(
+            AsyncMock(), order, cart_items,
+            user_email="a@b.se", user_id=uuid.uuid4(), is_guest=False,
+        )
+
+        kwargs = mock_stripe.checkout.Session.create.call_args.kwargs
+        assert kwargs["payment_method_types"] == ["card", "klarna"]
+
+    def test_checkout_request_rejects_unknown_payment_method(self):
+        """An unknown method is a client error (422), not a 502 provider failure."""
+        from pydantic import ValidationError
+
+        from app.schemas.order import CheckoutRequest
+
+        with pytest.raises(ValidationError):
+            CheckoutRequest(shipping_address={}, payment_method="bitcoin")
+        assert CheckoutRequest(shipping_address={}).payment_method == "card"
