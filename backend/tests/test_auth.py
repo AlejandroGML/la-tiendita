@@ -215,7 +215,14 @@ class TestRateLimit:
     """
 
     @pytest.fixture
-    def client(self):
+    def client(self, monkeypatch):
+        """Test client with mocked services and a 5-request rate limit.
+
+        The middleware reads ``settings.RATE_LIMIT_REQUESTS`` at call time;
+        pin it to 5 so the "sixth request is limited" assertion below does
+        not depend on the production default (20).
+        """
+        monkeypatch.setattr("app.config.settings.RATE_LIMIT_REQUESTS", 5)
         """Minimal app with rate-limit middleware + mocked services.
 
         Provides all DI deps the full AuthController needs so every
