@@ -1,25 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { registerAndLogin, clearTokens, uniqueEmail } from '../fixtures/auth';
+import { addFirstProductToCart } from '../fixtures/cart';
 import * as S from '../fixtures/selectors';
 
 test.describe('Checkout Journey', () => {
   test.beforeEach(async ({ page, request }) => {
     const email = uniqueEmail();
     await registerAndLogin(request, page, email, 'checkout1!', 'Checkout Tester');
-
-    // Add item to cart before each test
-    await page.goto('/productos');
-    await page.waitForLoadState('networkidle');
-    const firstCard = page.locator(S.productCard).first();
-    if (await firstCard.isVisible({ timeout: 8_000 }).catch(() => false)) {
-      await firstCard.click();
-      await page.waitForLoadState('networkidle');
-      const addBtn = page.getByRole('button', { name: /agregar|add to cart/i });
-      if (await addBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-        await addBtn.click();
-        await page.waitForTimeout(2_000);
-      }
-    }
+    await addFirstProductToCart(page);
   });
 
   test.afterEach(async ({ page }) => {

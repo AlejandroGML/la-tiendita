@@ -48,7 +48,7 @@ test.describe('Product Detail Journey', () => {
     await expect(reviewsSection).toBeVisible({ timeout: 10_000 });
   });
 
-  test('related products section renders', async ({ page }) => {
+  test('product detail shows breadcrumbs and purchase info', async ({ page }) => {
     const firstCard = page.locator(S.productCard).first();
     const isVisible = await firstCard.isVisible({ timeout: 10_000 }).catch(() => false);
     if (!isVisible) {
@@ -59,13 +59,9 @@ test.describe('Product Detail Journey', () => {
     await firstCard.click();
     await page.waitForLoadState('networkidle');
 
-    const relatedSection = page.locator(S.relatedProducts);
-    const hasRelated = await relatedSection.isVisible({ timeout: 5_000 }).catch(() => false);
-    if (!hasRelated) {
-      test.skip(true, 'Related products section not implemented or not visible');
-      return;
-    }
-
-    await expect(relatedSection).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.td-breadcrumb')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.td-detail-meta')).toBeVisible();
+    await expect(page.locator('.td-ship')).toBeVisible();
+    await expect(page.locator('.td-detail-cta')).toBeVisible();
   });
 });

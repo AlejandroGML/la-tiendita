@@ -1,30 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { registerAndLogin, clearTokens, uniqueEmail } from '../fixtures/auth';
+import { addFirstProductToCart } from '../fixtures/cart';
 
 test.describe('Cart + Checkout Journey', () => {
   test('add product to cart from product detail and verify feedback', async ({ page, request }) => {
     const email = uniqueEmail();
     await registerAndLogin(request, page, email, 'cartPass123!', 'Cart Tester');
 
-    // Navigate to first product and add to cart
-    await page.goto('/productos');
-    await page.waitForLoadState('networkidle');
-    const firstCard = page.locator('a.block[href*="/productos/"]').first();
-    if (!(await firstCard.isVisible({ timeout: 8_000 }).catch(() => false))) {
-      test.skip(true, 'No products available');
-      return;
-    }
-    await firstCard.click();
-    await page.waitForLoadState('networkidle');
+    await addFirstProductToCart(page);
 
-    // Click add to cart
-    const addBtn = page.getByRole('button', { name: /agregar|add to cart/i });
-    if (await addBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await addBtn.click();
-      // Wait for snackbar
-      await page.waitForTimeout(2_000);
-    }
-
+    await expect(page.locator('app-cart-badge .count')).toHaveText('1');
     await clearTokens(page);
   });
 

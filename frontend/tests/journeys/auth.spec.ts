@@ -3,16 +3,13 @@ import { registerAndLogin, clearTokens, uniqueEmail } from '../fixtures/auth';
 import * as S from '../fixtures/selectors';
 
 test.describe('Auth Journey — Forgot Password + Registration Success', () => {
-  test('forgot-password flow: navigate, fill email, submit, see confirmation', async ({ page }) => {
-    // The app does NOT have a dedicated forgot-password page.
-    // `/recuperar` and `/reset-password` both redirect to `/login`.
-    // No `/forgot-password` route exists in app-routing-module.ts.
-    test.skip(true, 'Forgot-password page not implemented (/recuperar and /reset-password redirect to /login)');
-
+  test('legacy password reset routes redirect to login', async ({ page }) => {
+    // The app has no self-service password reset UI: both legacy routes
+    // redirect to the login page.
     await page.goto('/recuperar');
-    await page.waitForLoadState('networkidle');
-    // Both /recuperar and /reset-password redirect to /login
-    expect(page.url()).toContain('/login');
+    await expect(page).toHaveURL(/\/login/);
+    await page.goto('/reset-password?token=dummy');
+    await expect(page).toHaveURL(/\/login/);
   });
 
   test('registration success page renders after valid registration', async ({ page, request }) => {

@@ -82,18 +82,22 @@ test.describe('Auth Flow — Register, Login, Logout', () => {
 });
 
 test.describe('Auth — Redirects (no auth)', () => {
-  test.skip('logout clears session and redirects to login', async ({ browser }) => {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    const request = context.request;
+  test('logout clears session and redirects to login', async ({ page, request }) => {
+    test.skip((page.viewportSize()?.width ?? 0) <= 720, 'Mobile header hides the account menu (no logout control)');
     const email = uniqueEmail();
     await registerAndLogin(request, page, email, 'testPass1234!', 'Logout Tester');
-    await clearTokens(page);
-    await page.goto('/', { waitUntil: 'networkidle' });
+
+    // The desktop account menu opens on hover.
+    await page.locator('[data-user-menu]').hover();
+    const logoutButton = page.locator('[data-user-menu] button.is-danger');
+    await expect(logoutButton).toBeVisible();
+    await logoutButton.click();
+
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('auth.access_token')))
+      .toBeNull();
     await page.goto('/perfil');
-    await page.waitForTimeout(5_000);
-    expect(page.url()).toContain('/login');
-    await context.close();
+    await expect(page).toHaveURL(/\/login/);
   });
 
   test('protected route redirects unauthenticated user to login', async ({ browser }) => {

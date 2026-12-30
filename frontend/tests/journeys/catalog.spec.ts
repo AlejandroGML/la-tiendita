@@ -98,26 +98,28 @@ test.describe('Catalog Journey — Search, Filter, Sort, Pagination', () => {
       return;
     }
 
-    // Open sort dropdown and select "Price Ascending" option
-    await sortSelect.click();
-    await page.waitForTimeout(500);
+    const cards = page.locator(S.productCard);
+    await expect(cards.first()).toBeVisible({ timeout: 10_000 });
 
-    const priceOption = page
-      .getByRole('option', { name: /price asc|precio asc|menor precio|lowest price/i })
-      .or(page.locator('li[role="option"]').filter({ hasText: /price asc|precio asc|menor|lowest/i }).first());
+    const priceAscValue = await sortSelect.locator('option').evaluateAll((options) => {
+      const match = options.find((option) => (option as HTMLOptionElement).value.includes('price_asc'));
+      return match ? (match as HTMLOptionElement).value : null;
+    });
+    expect(priceAscValue).not.toBeNull();
 
-    const hasPriceOption = await priceOption.isVisible({ timeout: 3_000 }).catch(() => false);
-    if (hasPriceOption) {
-      await priceOption.click();
-      await page.waitForTimeout(2_000);
+    const sortResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/products') && res.url().includes('sort=price_asc'),
+    );
+    await sortSelect.selectOption(priceAscValue!);
+    expect((await sortResponse).ok()).toBe(true);
 
-      // Verify products are still visible after sort
-      const cards = page.locator(S.productCard);
-      const cardsVisible = await cards.first().isVisible({ timeout: 8_000 }).catch(() => false);
-      if (cardsVisible) {
-        const count = await cards.count();
-        expect(count).toBeGreaterThanOrEqual(1);
-      }
+    await expect(cards.first()).toBeVisible({ timeout: 10_000 });
+    const parseSek = (text: string) =>
+      Number(text.replace(/[^\d,.-]/g, '').replace(',', '.'));
+    const prices = (await cards.locator('.td-price').allTextContents()).map(parseSek);
+    expect(prices.length).toBeGreaterThanOrEqual(1);
+    for (let i = 1; i < prices.length; i++) {
+      expect(prices[i]).toBeGreaterThanOrEqual(prices[i - 1]);
     }
   });
 
@@ -132,28 +134,32 @@ test.describe('Catalog Journey — Search, Filter, Sort, Pagination', () => {
       return;
     }
 
-    // Click page 2 or "Next" button
-    const nextButton = pagination.locator('button[aria-label="Next page"], button:has-text("Next"), .p-paginator-next').first();
-    const pageTwo = pagination.locator('button:has-text("2")').first();
+    const nextButton = pagination.locator('.p-paginator-next').first();
+    const pageTwo = pagination.locator('button.p-paginator-page', { hasText: /^2$/ }).first();
 
-    const nextVisible = await nextButton.isVisible({ timeout: 3_000 }).catch(() => false);
     const pageTwoVisible = await pageTwo.isVisible({ timeout: 3_000 }).catch(() => false);
+    const nextVisible =
+      (await nextButton.isVisible({ timeout: 3_000 }).catch(() => false)) &&
+      (await nextButton.isEnabled().catch(() => false));
 
-    if (pageTwoVisible) {
-      await pageTwo.click();
-    } else if (nextVisible) {
-      await nextButton.click();
-    } else {
+    if (!pageTwoVisible && !nextVisible) {
       test.skip(true, 'No pagination controls available');
       return;
     }
 
-    await page.waitForTimeout(2_000);
-    // After navigation, page should still show product grid
-    const cards = page.locator(S.productCard);
-    const cardsVisible = await cards.first().isVisible({ timeout: 8_000 }).catch(() => false);
-    if (cardsVisible) {
-      expect(await cards.count()).toBeGreaterThanOrEqual(1);
+    const pageResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/products') && res.url().includes('page=2'),
+    );
+    if (pageTwoVisible) {
+      await pageTwo.click();
+    } else {
+      await nextButton.click();
     }
+    expect((await pageResponse).ok()).toBe(true);
+
+    await expect(pagination.locator('.p-paginator-page-selected')).toHaveText('2');
+    const cards = page.locator(S.productCard);
+    await expect(cards.first()).toBeVisible({ timeout: 10_000 });
+    expect(await cards.count()).toBeGreaterThanOrEqual(1);
   });
 });

@@ -6,8 +6,8 @@ const API_URL = process.env.API_URL
   ?? `${process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:8000'}/api/v1`;
 
 const LS_KEYS = {
-  accessToken: 'access_token',
-  refreshToken: 'refresh_token',
+  accessToken: 'auth.access_token',
+  refreshToken: 'auth.refresh_token',
   user: 'user',
 };
 
@@ -95,6 +95,9 @@ export async function clearTokens(page: Page): Promise<void> {
       localStorage.removeItem(keys.accessToken);
       localStorage.removeItem(keys.refreshToken);
       localStorage.removeItem(keys.user);
+      // Also remove legacy keys if an older bundle wrote them.
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
     }, LS_KEYS);
   } catch {
     // Page may already be closed or on about:blank — tokens already cleared
