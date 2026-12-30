@@ -50,6 +50,20 @@ def normalize_type(raw: object) -> str:
     """Dataset ``type`` value as a clean category name (``Unknown`` when empty)."""
     value = str(raw or "Unknown").strip()
     return TYPE_NORMALIZATION.get(value, value)
+
+
+# The dataset fills missing fields with placeholders ("Not Applicable",
+# "Unknown", ...) and the first seed displayed them verbatim ("Not Applicable
+# Vestido", brand "Not Applicable"). Treat them as absent.
+_SENTINEL_VALUES = {"not applicable", "n/a", "na", "unknown", "none", "null", "not specified", "-"}
+
+
+def clean_value(raw: object) -> str | None:
+    """Dataset value, or None when it is empty or a placeholder."""
+    text = str(raw or "").strip()
+    if not text or text.lower() in _SENTINEL_VALUES:
+        return None
+    return text
 COLOR_ES = {"Pink":"Rosa","Blue":"Azul","Black":"Negro","White":"Blanco","Red":"Rojo",
     "Green":"Verde","Yellow":"Amarillo","Gray":"Gris","Brown":"Marrón","Beige":"Beige",
     "Navy":"Navy","Burgundy":"Burdeos","Purple":"Lila","Orange":"Naranja","Cream":"Crema",
@@ -199,13 +213,12 @@ async def seed(limit: int = 25):
                     continue
 
                 # Extract real data from dataset
-                brand = str(row.get("brand") or "Unknown")[:100]
-                if brand == "None": brand = "Unknown"
+                brand = clean_value(row.get("brand"))
+                brand = brand[:100] if brand else None
                 colors_raw = row.get("colors") or []
                 colors_en = [str(c) for c in colors_raw if c] if isinstance(colors_raw, list) else []
-                if not colors_en:
-                    colors_en = ["Multicolor"]
-                color_en = colors_en[0]  # primary color
+                colors_en = [c for c in colors_en if clean_value(c) is not None]
+                color_en = colors_en[0] if colors_en else None  # primary color
 
                 # Price: dataset has ranges like "<50", "50-100", etc.
                 price_str = str(row.get("price") or "")
@@ -239,7 +252,7 @@ async def seed(limit: int = 25):
                 season = str(row.get("season") or "")[:20] or None
 
                 # Generate unique slug
-                slug = SlugService.slugify(f"{brand}-{type_name}")
+                slug = SlugService.slugify(" ".join(x for x in (brand, color_en, type_name) if x))
                 # Check uniqueness
                 existing = await session.execute(select(Product.id).where(Product.slug == slug))
                 if existing.scalar_one_or_none():
@@ -274,9 +287,11 @@ async def seed(limit: int = 25):
                     logger.warning(f"  ⚠️ No image for {slug}")
 
                 # ── Generate 3-language translations ──────────────────────
-                en_name = f"{brand} {type_name}"
-                es_name = f"{brand} {CAT_ES.get(type_name, type_name)}"
-                sv_name = f"{brand} {CAT_SV.get(type_name, type_name)}"
+                # No placeholder brands: without a brand the product is named
+                # by its type (and color, below).
+                en_name = f"{brand} {type_name}" if brand else type_name
+                es_name = f"{brand} {CAT_ES.get(type_name, type_name)}" if brand else CAT_ES.get(type_name, type_name)
+                sv_name = f"{brand} {CAT_SV.get(type_name, type_name)}" if brand else CAT_SV.get(type_name, type_name)
 
                 # If a color is available, use it for variety
                 if color_en and color_en in COLOR_ES and color_en in COLOR_SV:
