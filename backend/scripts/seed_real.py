@@ -28,6 +28,7 @@ CAT_ES = {
     "Shorts": "Pantalones Cortos", "Belt": "Cinturón", "Scarf": "Bufanda",
     "Hat": "Sombrero", "Bag": "Bolso", "Shoes": "Zapatos", "Sneakers": "Zapatillas",
     "Boots": "Botas", "Sandals": "Sandalias", "Heels": "Tacones",
+    "Nightgown": "Camisón",
 }
 CAT_SV = {
     "Top": "Topp", "T-shirt": "T-shirt", "Blouse": "Blus", "Shirt": "Skjorta",
@@ -37,7 +38,18 @@ CAT_SV = {
     "Pants": "Byxor", "Jeans": "Jeans", "Shorts": "Shorts", "Belt": "Bälte",
     "Scarf": "Sjal", "Hat": "Hatt", "Bag": "Väska", "Shoes": "Skor",
     "Sneakers": "Sneakers", "Boots": "Kängor", "Sandals": "Sandaler", "Heels": "Klackskor",
+    "Nightgown": "Nattlinne",
 }
+
+# The dataset spells some garment types wrong; normalize them before they
+# become category slugs ("jacker" shipped to the live demo as "Jacker").
+TYPE_NORMALIZATION = {"Jacker": "Jacket"}
+
+
+def normalize_type(raw: object) -> str:
+    """Dataset ``type`` value as a clean category name (``Unknown`` when empty)."""
+    value = str(raw or "Unknown").strip()
+    return TYPE_NORMALIZATION.get(value, value)
 COLOR_ES = {"Pink":"Rosa","Blue":"Azul","Black":"Negro","White":"Blanco","Red":"Rojo",
     "Green":"Verde","Yellow":"Amarillo","Gray":"Gris","Brown":"Marrón","Beige":"Beige",
     "Navy":"Navy","Burgundy":"Burdeos","Purple":"Lila","Orange":"Naranja","Cream":"Crema",
@@ -135,7 +147,7 @@ async def seed(limit: int = 25):
     pf = pq.ParquetFile(shard_path)
     for batch in pf.iter_batches(batch_size=64):
         for d in batch.to_pylist():
-            t = str(d.get("type") or "Unknown").strip()
+            t = normalize_type(d.get("type"))
             if t:
                 all_types.add(t)
             rows.append(d)
@@ -182,7 +194,7 @@ async def seed(limit: int = 25):
 
         for i, row in enumerate(rows):
             try:
-                type_name = str(row.get("type") or "Unknown").strip()
+                type_name = normalize_type(row.get("type"))
                 if type_name not in cat_map:
                     continue
 
