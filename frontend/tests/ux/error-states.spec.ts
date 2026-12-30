@@ -32,7 +32,9 @@ test.describe('Error States', () => {
   });
 
   test('admin dashboard error state shows retry button', async ({ page, request }) => {
-    await login(request, page, 'admin@example.com', 'admin123456');
+    const adminEmail = process.env.TEST_ADMIN_EMAIL || 'admin@example.com';
+    const adminPassword = process.env.TEST_ADMIN_PASSWORD || 'admin123456';
+    await login(request, page, adminEmail, adminPassword);
 
     await page.route('**/api/v1/admin/stats**', (route) => route.fulfill({ status: 500, body: '{}' }));
     await page.goto('/admin');

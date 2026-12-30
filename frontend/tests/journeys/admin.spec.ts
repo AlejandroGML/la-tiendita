@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { login, clearTokens } from '../fixtures/auth';
-import { loginAsAdmin } from '../fixtures/seed';
+import {
+  createCategory,
+  createOrder,
+  createProduct,
+  getAdminOrderStatus,
+} from '../fixtures/seed';
 import * as S from '../fixtures/selectors';
 
 const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL || 'admin@example.com';
@@ -102,14 +107,35 @@ test.describe('Admin Journey — Product + Order Lifecycle', () => {
   });
 
   test('update order status and verify change', async ({ page, request }) => {
-    // Try to seed an order via API first
-    let hasOrders = false;
+    // A fresh database has no orders: seed one through the public API, owned
+    // by the admin user already authenticated in localStorage by beforeEach.
+    const adminToken = await page.evaluate(() => localStorage.getItem('access_token'));
+    if (!adminToken) {
+      test.skip(true, 'No admin access token in localStorage');
+      return;
+    }
+
+    const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    let orderId: string;
     try {
-      const adminToken = await loginAsAdmin(request);
-      // We need a user and a product to create an order — this is best-effort
-      // If we can't seed, the test will gracefully skip
-    } catch {
-      // Seeding may fail — that's OK
+      const categoryId = await createCategory(
+        request,
+        adminToken,
+        `e2e-orders-${stamp}`,
+        'Pedidos E2E',
+        'E2E Orders',
+      );
+      const product = await createProduct(
+        request,
+        adminToken,
+        categoryId,
+        99,
+        `E2E Order Product ${stamp}`,
+      );
+      orderId = await createOrder(request, adminToken, product.id, 1);
+    } catch (err) {
+      test.skip(true, `Could not seed an order via the API: ${(err as Error).message}`);
+      return;
     }
 
     await page.goto('/admin/ordenes');
@@ -123,33 +149,36 @@ test.describe('Admin Journey — Product + Order Lifecycle', () => {
     // Wait for either table, empty, or loading
     await expect(ordersTable.or(noOrders).or(ordersLoading)).toBeVisible({ timeout: 10_000 });
 
-    const tableVisible = await ordersTable.isVisible({ timeout: 5_000 }).catch(() => false);
-    if (!tableVisible) {
-      test.skip(true, 'No orders table visible (no orders or still loading)');
-      return;
-    }
-
-    // Check if there's a status dropdown for the first order
-    const statusSelect = page.locator(S.adminOrderStatusSelect).first();
+    const statusSelect = page.locator(`[data-testid="status-select-${orderId}"]`);
     const hasStatusSelect = await statusSelect.isVisible({ timeout: 5_000 }).catch(() => false);
     if (!hasStatusSelect) {
-      test.skip(true, 'No order status select visible');
+      test.skip(true, 'Seeded order is not visible in the admin orders table');
       return;
     }
 
-    // Open dropdown and select a different status
+    // Open dropdown and pick the first transition (pending → confirmed)
     await statusSelect.click();
     await page.waitForTimeout(500);
 
     const options = page.locator('li[role="option"], .p-select-option');
     const optionCount = await options.count().catch(() => 0);
-    if (optionCount > 1) {
-      await options.nth(1).click(); // Select second option (different from current)
-      await page.waitForTimeout(2_000);
-
-      // Status should have updated — dropdown should still be visible
-      await expect(statusSelect).toBeVisible({ timeout: 5_000 });
+    if (optionCount === 0) {
+      test.skip(true, 'No order status transition options available');
+      return;
     }
+
+    const updateResponse = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/admin/orders/${orderId}/status`) &&
+        res.request().method() === 'PATCH',
+    );
+    await options.first().click();
+    const response = await updateResponse;
+
+    expect(response.ok()).toBe(true);
+    await expect
+      .poll(() => getAdminOrderStatus(request, adminToken, orderId))
+      .toBe('confirmed');
   });
 });
 
