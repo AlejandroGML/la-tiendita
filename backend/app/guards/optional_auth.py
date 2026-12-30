@@ -7,7 +7,7 @@ product listings with personalized pricing).
 
 from litestar.connection import ASGIConnection
 from litestar.handlers.base import BaseRouteHandler
-from jose import jwt
+import jwt
 from sqlalchemy import select
 
 from app.config import settings
@@ -43,5 +43,5 @@ async def optional_auth_guard(
             user = result.scalar_one_or_none()
 
         connection.scope.setdefault("user", user)  # type: ignore[call-arg]
-    except (jwt.JWTError, ValueError):
+    except (jwt.PyJWTError, ValueError):
         connection.scope.setdefault("user", None)  # type: ignore[call-arg]

@@ -9,7 +9,7 @@ import uuid
 import pytest
 from datetime import datetime, timedelta, timezone
 
-from jose import jwt as jose_jwt
+import jwt as pyjwt
 from litestar import Litestar, get, Request
 from litestar.contrib.jwt import JWTAuth
 from litestar.testing import TestClient
@@ -38,7 +38,7 @@ def _make_jwt_token(
         "iat": now,
         "exp": now + timedelta(minutes=5),
     }
-    return jose_jwt.encode(payload, secret, algorithm=algorithm)
+    return pyjwt.encode(payload, secret, algorithm=algorithm)
 
 
 def _make_token_response():
@@ -215,7 +215,14 @@ class TestRateLimit:
     """
 
     @pytest.fixture
-    def client(self):
+    def client(self, monkeypatch):
+        """Test client with mocked services and a 5-request rate limit.
+
+        The middleware reads ``settings.RATE_LIMIT_REQUESTS`` at call time;
+        pin it to 5 so the "sixth request is limited" assertion below does
+        not depend on the production default (20).
+        """
+        monkeypatch.setattr("app.config.settings.RATE_LIMIT_REQUESTS", 5)
         """Minimal app with rate-limit middleware + mocked services.
 
         Provides all DI deps the full AuthController needs so every

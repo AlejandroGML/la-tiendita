@@ -11,7 +11,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-for-pytest")
 
 import pytest
 import pytest_asyncio
-from jose import jwt as jose_jwt
+import jwt as pyjwt
 from litestar.connection import ASGIConnection
 from litestar.contrib.jwt import Token
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -65,7 +65,7 @@ def make_jwt_token(sub: str, role: str = "customer") -> str:
         "iat": now,
         "exp": now + timedelta(minutes=5),
     }
-    return jose_jwt.encode(payload, TOKEN_SECRET, algorithm="HS256")
+    return pyjwt.encode(payload, TOKEN_SECRET, algorithm="HS256")
 
 
 # ---------------------------------------------------------------------------
