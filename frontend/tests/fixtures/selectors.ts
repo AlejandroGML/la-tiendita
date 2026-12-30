@@ -15,6 +15,8 @@ export const navProducts = 'app-header a[href="/productos"]';
 export const navCart = 'app-header a[href="/carrito"]';
 export const navAdmin = 'a[href="/admin"]';
 export const menuButton = 'app-header button:has([class*="menu"])';
+export const hamburgerButton = 'app-header button.td-hamburger';
+export const mobileMenuSearch = '[data-mobile-menu] input';
 
 // ---- Product Cards (catalog + homepage) ----
 export const productCard = 'a.block[href*="/productos/"]';
