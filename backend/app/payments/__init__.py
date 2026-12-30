@@ -21,6 +21,31 @@ PAYMENT_METHODS: dict[str, type[PaymentProvider]] = {
 AVAILABLE_METHODS: list[str] = list(PAYMENT_METHODS.keys())
 
 
+def is_method_available(method: str) -> bool:
+    """Whether *method* is registered and its provider is configured."""
+    provider_cls = PAYMENT_METHODS.get(method)
+    if provider_cls is None:
+        return False
+    return provider_cls.is_configured()
+
+
+def get_available_methods() -> list[str]:
+    """Return the registered methods whose provider is ready to use."""
+    return [method for method in AVAILABLE_METHODS if is_method_available(method)]
+
+
+def get_payment_methods_info() -> list[dict]:
+    """Return every registered method with its provider and availability."""
+    return [
+        {
+            "id": method,
+            "provider": PAYMENT_METHODS[method].name,
+            "available": PAYMENT_METHODS[method].is_configured(),
+        }
+        for method in AVAILABLE_METHODS
+    ]
+
+
 def get_provider(method: str) -> PaymentProvider:
     """Return a provider instance for the given payment method.
 

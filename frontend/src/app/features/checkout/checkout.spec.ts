@@ -4,7 +4,7 @@ import { RouterModule } from '@angular/router';
 import { provideRouter, Router } from '@angular/router';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TranslateModule } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -292,6 +292,47 @@ describe('CheckoutComponent', () => {
     const errorEl = fixture.nativeElement.querySelector('.td-error');
     expect(errorEl).toBeTruthy();
     expect(errorEl.textContent).toContain('checkout.paymentUnavailable');
+  });
+
+  it('should show payment unavailable error on typed STRIPE_NOT_CONFIGURED 409', async () => {
+    orderService.checkout = vi.fn().mockReturnValue(
+      throwError(() => ({
+        status: 409,
+        error: { code: 'STRIPE_NOT_CONFIGURED', detail: 'Stripe is not configured' },
+      })),
+    );
+    component.shippingForm.setValue({
+      name: 'Test',
+      address: 'Test address 123',
+      city: 'TestCity',
+      phone: '+56912345678',
+      guestEmail: '',
+      shippingMethod: 'standard',
+    });
+
+    component.submitOrder();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const errorEl = fixture.nativeElement.querySelector('.td-error');
+    expect(errorEl).toBeTruthy();
+    expect(errorEl.textContent).toContain('checkout.paymentUnavailable');
+  });
+
+  it('should hide unconfigured Stripe methods and default to swish', () => {
+    const httpTesting = TestBed.inject(HttpTestingController);
+    const methodsReq = httpTesting.expectOne('/api/v1/payments/methods');
+    methodsReq.flush({
+      methods: [
+        { id: 'card', provider: 'stripe', available: false },
+        { id: 'klarna', provider: 'stripe', available: false },
+        { id: 'swish', provider: 'swish', available: true },
+      ],
+    });
+    fixture.detectChanges();
+
+    expect(component.paymentMethod()).toBe('swish');
+    expect(component.visiblePaymentMethods().map((m) => m.id)).toEqual(['swish']);
   });
 
   it('should redirect to /carrito when cart is empty on init', async () => {

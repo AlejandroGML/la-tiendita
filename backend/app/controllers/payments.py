@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import logging
 
-from litestar import Controller, post
+from litestar import Controller, get, post
 from litestar.connection import ASGIConnection
 from litestar.exceptions import HTTPException
 
 from app.config import settings
-from app.payments import get_provider
-from app.payments.stripe_provider import StripeWebhookError
+from app.exceptions import PaymentProviderNotConfiguredError
+from app.payments import get_payment_methods_info, get_provider
+from app.payments.stripe_provider import StripeProvider, StripeWebhookError
 from app.payments.swish_provider import SwishCallbackError
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,15 @@ class PaymentsController(Controller):
 
     path = "/api/v1/payments"
     tags = ["payments"]
+
+    @get("/methods", sync_to_thread=False)
+    async def list_methods(self) -> dict:
+        """Return every registered payment method with its availability.
+
+        Lets the checkout UI hide or disable methods whose provider is not
+        configured (e.g. card/Klarna when Stripe keys are missing).
+        """
+        return {"methods": get_payment_methods_info()}
 
     @post("/stripe/webhook", status_code=200)
     async def stripe_webhook(
@@ -43,6 +53,11 @@ class PaymentsController(Controller):
                 status_code=400,
                 detail="Missing stripe-signature header",
             )
+
+        # Fail fast with a typed configuration error before opening a DB
+        # session or touching the Stripe SDK.
+        StripeProvider.ensure_configured()
+        StripeProvider.ensure_webhook_configured()
 
         from app.db.engine import async_session
         from app.exceptions import StockInsufficientError

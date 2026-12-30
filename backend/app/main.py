@@ -67,7 +67,11 @@ from litestar.response import File, Redirect
 from litestar.static_files import create_static_files_router
 
 from app.config import settings
-from app.exceptions import StockInsufficientError, StripeError
+from app.exceptions import (
+    PaymentProviderNotConfiguredError,
+    StockInsufficientError,
+    StripeError,
+)
 from app.controllers.admin import AdminController, AdminProductVariantController
 from app.controllers.auth import AuthController
 from app.controllers.cart import CartController
@@ -343,6 +347,15 @@ async def _stripe_error_handler(_request, exc):
     )
 
 
+def _payment_provider_not_configured_handler(_request, exc):
+    """Map a missing provider configuration to 409 with a stable code."""
+    logger.warning("Payment provider not configured: %s", exc)
+    return Response(
+        content={"detail": str(exc), "code": exc.code},
+        status_code=409,
+    )
+
+
 def _stock_insufficient_handler(_request, exc):
     """Map StockInsufficientError to 409 Conflict."""
     return Response(
@@ -397,6 +410,7 @@ app = Litestar(
     on_shutdown=[on_shutdown],
     exception_handlers={
         StripeError: _stripe_error_handler,
+        PaymentProviderNotConfiguredError: _payment_provider_not_configured_handler,
         StockInsufficientError: _stock_insufficient_handler,
         ValueError: _value_error_handler,
         HTTPException: _http_exception_handler,

@@ -23,7 +23,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.payments import AVAILABLE_METHODS, PAYMENT_METHODS, get_provider
+from app.config import settings
+from app.exceptions import PaymentProviderNotConfiguredError
+from app.payments import (
+    AVAILABLE_METHODS,
+    PAYMENT_METHODS,
+    get_available_methods,
+    get_payment_methods_info,
+    get_provider,
+    is_method_available,
+)
 from app.payments.base import PaymentInitiation
 from app.payments.stripe_provider import StripeProvider, StripeWebhookError
 from app.payments.swish_provider import SwishCallbackError, SwishProvider
@@ -98,11 +107,63 @@ class TestRegistry:
 
 
 # ---------------------------------------------------------------------------
+# Provider availability (degraded mode when keys are missing)
+# ---------------------------------------------------------------------------
+
+
+class TestProviderAvailability:
+    def test_stripe_methods_unavailable_without_secret_key(self, monkeypatch):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+
+        assert is_method_available("card") is False
+        assert is_method_available("klarna") is False
+        assert is_method_available("swish") is True
+        assert is_method_available("bitcoin") is False
+        assert get_available_methods() == ["swish"]
+
+    def test_all_methods_available_with_secret_key(self, monkeypatch):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_configured")
+
+        assert get_available_methods() == ["card", "klarna", "swish"]
+
+    def test_whitespace_key_treated_as_unconfigured(self, monkeypatch):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "   ")
+
+        assert is_method_available("card") is False
+        assert get_available_methods() == ["swish"]
+
+    def test_payment_methods_info_flags_availability(self, monkeypatch):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+
+        info = {m["id"]: m for m in get_payment_methods_info()}
+
+        assert info["card"] == {
+            "id": "card",
+            "provider": "stripe",
+            "available": False,
+        }
+        assert info["klarna"] == {
+            "id": "klarna",
+            "provider": "stripe",
+            "available": False,
+        }
+        assert info["swish"] == {
+            "id": "swish",
+            "provider": "swish",
+            "available": True,
+        }
+
+
+# ---------------------------------------------------------------------------
 # StripeProvider
 # ---------------------------------------------------------------------------
 
 
 class TestStripeProvider:
+    @pytest.fixture(autouse=True)
+    def _stripe_configured(self, monkeypatch):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_configured")
+
     @patch("app.payments.stripe_provider.stripe")
     @pytest.mark.asyncio
     async def test_create_payment_card_returns_redirect(
@@ -162,6 +223,213 @@ class TestStripeProvider:
             await provider.handle_callback(
                 MagicMock(), b"{}", {"stripe-signature": "bad"}
             )
+
+
+class TestStripeNotConfigured:
+    @pytest.mark.asyncio
+    async def test_create_payment_raises_typed_error(
+        self, monkeypatch, order, cart_items
+    ):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+        provider = StripeProvider()
+
+        with pytest.raises(PaymentProviderNotConfiguredError) as exc_info:
+            await provider.create_payment(
+                AsyncMock(), order, cart_items,
+                user_email=None, user_id=None, is_guest=True,
+            )
+
+        assert exc_info.value.code == "STRIPE_NOT_CONFIGURED"
+        assert order.payment_reference is None
+
+    @pytest.mark.asyncio
+    async def test_refund_raises_typed_error(self, monkeypatch, order):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+        provider = StripeProvider()
+
+        with pytest.raises(PaymentProviderNotConfiguredError) as exc_info:
+            await provider.refund(AsyncMock(), order)
+
+        assert exc_info.value.code == "STRIPE_NOT_CONFIGURED"
+
+    @pytest.mark.asyncio
+    async def test_get_status_returns_stored_without_key(
+        self, monkeypatch, order
+    ):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+        order.payment_status = PaymentStatus.PAID
+        provider = StripeProvider()
+
+        status = await provider.get_status(AsyncMock(), order)
+
+        assert status == PaymentStatus.PAID
+
+    @pytest.mark.asyncio
+    async def test_handle_callback_missing_webhook_secret_raises_typed(
+        self, monkeypatch, order
+    ):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+        monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "")
+        provider = StripeProvider()
+
+        with pytest.raises(PaymentProviderNotConfiguredError) as exc_info:
+            await provider.handle_callback(
+                MagicMock(), b"{}", {"stripe-signature": "sig"}
+            )
+
+        assert exc_info.value.code == "STRIPE_NOT_CONFIGURED"
+
+
+# ---------------------------------------------------------------------------
+# StripeNotConfigured error path (service + HTTP envelope)
+# ---------------------------------------------------------------------------
+
+
+class TestCheckoutStripeNotConfigured:
+    @pytest.mark.asyncio
+    async def test_checkout_rolls_back_and_raises_typed(
+        self, monkeypatch, cart_items
+    ):
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+        svc = OrderService()
+        session = AsyncMock()
+        session.add = MagicMock()
+        savepoint = AsyncMock()
+        session.begin_nested = AsyncMock(return_value=savepoint)
+        svc._cart_repo.get_items = AsyncMock(return_value=cart_items)
+        order_items_data = [{
+            "product_id": uuid.uuid4(),
+            "product_snapshot": {"name": "Test"},
+            "quantity": 1,
+            "price": Decimal("100.00"),
+        }]
+
+        with patch.object(
+            svc,
+            "_build_order_items",
+            new_callable=AsyncMock,
+            return_value=(Decimal("100.00"), order_items_data),
+        ):
+            with pytest.raises(PaymentProviderNotConfiguredError) as exc_info:
+                await svc.checkout(
+                    session,
+                    user_id=None,
+                    session_id=uuid.uuid4(),
+                    customer_email=None,
+                    guest_email="guest@example.com",
+                    shipping_address={"name": "Test"},
+                    payment_method="card",
+                )
+
+        assert exc_info.value.code == "STRIPE_NOT_CONFIGURED"
+        savepoint.rollback.assert_awaited_once()
+        savepoint.commit.assert_not_awaited()
+
+    def test_checkout_endpoint_returns_409_with_code(
+        self, monkeypatch
+    ):
+        from litestar import Litestar
+        from litestar.di import Provide
+        from litestar.testing import TestClient
+
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        from app.controllers.orders import OrderController
+        from app.main import _payment_provider_not_configured_handler
+        from app.middleware.optional_user import OptionalUserMiddleware
+
+        fake_service = OrderService()
+        fake_service.checkout = AsyncMock(
+            side_effect=PaymentProviderNotConfiguredError(
+                "Stripe is not configured", code="STRIPE_NOT_CONFIGURED"
+            )
+        )
+        fake_session = MagicMock(spec=AsyncSession)
+        orig = OrderController.dependencies
+        OrderController.dependencies = {
+            "service": Provide(lambda: fake_service, sync_to_thread=False),
+            "order_repo": Provide(lambda: MagicMock(), sync_to_thread=False),
+            "session": Provide(lambda: fake_session, sync_to_thread=False),
+        }
+        app = Litestar(
+            route_handlers=[OrderController],
+            middleware=[OptionalUserMiddleware],
+            exception_handlers={
+                PaymentProviderNotConfiguredError:
+                    _payment_provider_not_configured_handler,
+            },
+            debug=False,
+        )
+        try:
+            with TestClient(app=app, raise_server_exceptions=False) as tc:
+                response = tc.post(
+                    "/api/v1/checkout",
+                    json={
+                        "shipping_address": {"name": "Test"},
+                        "payment_method": "card",
+                    },
+                    headers={"X-Session-Id": str(uuid.uuid4())},
+                )
+        finally:
+            OrderController.dependencies = orig
+
+        assert response.status_code == 409, response.text
+        body = response.json()
+        assert body["code"] == "STRIPE_NOT_CONFIGURED"
+        assert "detail" in body
+
+    def test_payments_methods_endpoint_reports_availability(
+        self, monkeypatch
+    ):
+        from litestar import Litestar
+        from litestar.testing import TestClient
+
+        from app.controllers.payments import PaymentsController
+
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+        app = Litestar(
+            route_handlers=[PaymentsController],
+            debug=False,
+        )
+        with TestClient(app=app, raise_server_exceptions=False) as tc:
+            response = tc.get("/api/v1/payments/methods")
+
+        assert response.status_code == 200, response.text
+        by_id = {m["id"]: m for m in response.json()["methods"]}
+        assert by_id["card"]["available"] is False
+        assert by_id["klarna"]["available"] is False
+        assert by_id["swish"]["available"] is True
+
+    def test_stripe_webhook_unconfigured_returns_typed_409(
+        self, monkeypatch
+    ):
+        from litestar import Litestar
+        from litestar.testing import TestClient
+
+        from app.controllers.payments import PaymentsController
+        from app.main import _payment_provider_not_configured_handler
+
+        monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
+        monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "")
+        app = Litestar(
+            route_handlers=[PaymentsController],
+            exception_handlers={
+                PaymentProviderNotConfiguredError:
+                    _payment_provider_not_configured_handler,
+            },
+            debug=False,
+        )
+        with TestClient(app=app, raise_server_exceptions=False) as tc:
+            response = tc.post(
+                "/api/v1/payments/stripe/webhook",
+                content=b"{}",
+                headers={"stripe-signature": "sig"},
+            )
+
+        assert response.status_code == 409, response.text
+        body = response.json()
+        assert body["code"] == "STRIPE_NOT_CONFIGURED"
+        assert "detail" in body
 
 
 # ---------------------------------------------------------------------------

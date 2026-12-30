@@ -156,7 +156,7 @@
             <h3>{{ 'checkout.paymentMethod' | translate }}</h3>
             <div class="td-pay-grid">
               <button
-                *ngFor="let method of paymentMethods"
+                *ngFor="let method of visiblePaymentMethods()"
                 type="button"
                 class="td-pay-opt"
                 [class.is-on]="paymentMethod() === method.id"

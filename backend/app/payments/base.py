@@ -54,6 +54,15 @@ class PaymentProvider(ABC):
     #: Unique provider key ("stripe", "swish", ...). Stored on the order.
     name: str = ""
 
+    @classmethod
+    def is_configured(cls) -> bool:
+        """Whether this provider has the credentials/config it needs.
+
+        Providers that need no external credentials (mock Swish) keep the
+        default ``True``; providers backed by an external API override this.
+        """
+        return True
+
     @abstractmethod
     async def create_payment(
         self,
